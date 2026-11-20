@@ -10,6 +10,7 @@ biasHidden = 1
 biasOutput = 1
 eta = 0.1 #learning rate
 
+
 ##newtork
 inputLayer = Layer(2)
 hiddenLayer = Layer(4, activation_fn=Neuron.activation_f_sigmoid, lamb=lambHidden,bias= biasHidden)
@@ -71,7 +72,7 @@ datasetIdentity = [
     ([30, 30], [30]),
 ]
 
-'''net.train(datasetXOR,10000)
+'''net.train(datasetXOR,10000, "XORTEST.json")
 
 epochs = []
 sses = []

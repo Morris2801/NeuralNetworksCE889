@@ -142,7 +142,7 @@ class Network:
                     source.connections["forward"][neuron] = weight
         print("Weights loaded")
 
-    def train(self, dataset, maxEpochs): 
+    def train(self, dataset, maxEpochs, filenameToWrite): 
         self.getRanges(dataset)
         originalSSE = 0
         sse = 0
@@ -194,7 +194,7 @@ class Network:
             if (maxEpochs - epoch) == 1: 
                 print(f"Tr. Results: SSE from {originalSSE} to {totalSSE}")
                 print("---------------")
-                self.saveWeights("XORTEST.json")
+                self.saveWeights(filenameToWrite)
     
     def predict(self, inputs):
         inputs = [self.normalize(x, self.inputMin, self.inputMax) for x in inputs]
