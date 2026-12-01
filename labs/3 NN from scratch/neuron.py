@@ -62,8 +62,8 @@ class Network:
         self.eta =eta
         self.alpha =alpha
 
-        self.inputMax = 0
-        self.inputMin = 0
+        self.inputMaxs = []
+        self.inputMins = []
         self.outputMaxs = []
         self.outputMins = []
         self.trainingSSELog = []
@@ -80,14 +80,18 @@ class Network:
                 source.connect(target, rd.uniform(-1,1)) #################################weights de -1 a 1
     
     def getRanges(self, dataset):
-        allIn = []
-        for inputs, targets in dataset:
-            allIn.extend(inputs)
-        self.inputMax = max(allIn)
-        self.inputMin = min(allIn)
+        numInputs = len(dataset[0][0])
+        self.inputMins = []
+        self.inputMaxs =[]
+        for i in range(numInputs):
+            values = []
+            for inputs, _ in dataset: 
+                values.append(inputs[i])
+            self.inputMins.append(min(values))
+            self.inputMaxs.append(max(values))
         numOutputs = len(dataset[0][1])
-        self.outputMaxs =[]
         self.outputMins = []
+        self.outputMaxs = []
         for i in range(numOutputs):
             values = []
             for _, targets in dataset: 
@@ -99,11 +103,18 @@ class Network:
         return(value-minVal) / (maxVal - minVal)
     def antinormalize(self,value,minVal,maxVal):
         return (value * (maxVal - minVal) + minVal)
+    def normalizeDataset(self, dataset): 
+        normalized =[]
+        for inputs, targets in dataset: 
+            normInputs = [self.normalize(x, self.inputMins[i], self.inputMaxs[i]) for i, x in enumerate(inputs)]
+            normTargets = [self.normalize(y, self.outputMins[i], self.outputMaxs[i]) for i, y in enumerate(targets)]
+            normalized.append((normInputs, normTargets))
+        return normalized
 
     def getWeights(self):
         dataToSave = {
-            "inputMin": self.inputMin, 
-            "inputMax": self.inputMax,
+            "inputMins": self.inputMins, 
+            "inputMaxs": self.inputMaxs,
             "outputMins": self.outputMins,
             "outputMaxs": self.outputMaxs,
             "layers": []
@@ -129,8 +140,8 @@ class Network:
         filepath = os.path.join(targetDir, f)
         with open(filepath, "r") as f: 
             data = json.load(f)
-        self.inputMin = data["inputMin"]
-        self.inputMax = data["inputMax"]
+        self.inputMins = data["inputMins"]
+        self.inputMaxs = data["inputMaxs"]
         self.outputMins = data["outputMins"]
         self.outputMaxs = data["outputMaxs"]
         layersData = data["layers"]
@@ -142,7 +153,7 @@ class Network:
                     source.connections["forward"][neuron] = weight
         print("Weights loaded")
 
-    def train(self, dataset, maxEpochs, filenameToWrite): 
+    def train(self, dataset, maxEpochs, filenameToWrite,epochFreqUpdate = 1000): 
         self.getRanges(dataset)
         originalSSE = 0
         sse = 0
@@ -150,13 +161,13 @@ class Network:
         #fordebugg
         oldtotalSSE = 0
         totalSSE = 0
+
+        dataset = self.normalizeDataset(dataset)
         for epoch in range(maxEpochs):    
             oldtotalSSE = totalSSE
             totalSSE= 0
             rd.shuffle(dataset)
             for inputs, targets in dataset:
-                inputs = [self.normalize(x, self.inputMin, self.inputMax)for x in inputs]
-                targets = [self.normalize(y, self.outputMins[i], self.outputMaxs[i])for i, y in enumerate(targets)]            
                 self.setInputs(inputs)
                 self.forwardPss()
                 outputDeltas =[]
@@ -187,18 +198,17 @@ class Network:
             if epoch == 0: 
                 originalSSE = totalSSE
                 self.trainingSSELog.append([epoch, originalSSE])
-            if epoch % 1000 == 0: 
+            if epoch % epochFreqUpdate == 0: 
                 state = "Learning" if (totalSSE< self.trainingSSELog[-1][1]) else "Dumber" if (totalSSE > self.trainingSSELog[-1][1]) else "Hmmmm"                 
                 self.trainingSSELog.append([epoch, totalSSE])
-                print(f"Epoch {epoch}  | TOtal SSE={totalSSE} | {state} by {totalSSE-self.trainingSSELog[-1][1]}")
+                print(f"Epoch {epoch}  | TOtal SSE={totalSSE} | {state} by {totalSSE-self.trainingSSELog[-2][1]}")
             if (maxEpochs - epoch) == 1: 
                 print(f"Tr. Results: SSE from {originalSSE} to {totalSSE}")
                 print("---------------")
                 self.saveWeights(filenameToWrite)
     
     def predict(self, inputs):
-        inputs = [self.normalize(x, self.inputMin, self.inputMax) for x in inputs]
-
+        inputs = [self.normalize(x, self.inputMins[i],self.inputMaxs[i] ) for i, x in enumerate(inputs) ]
         self.setInputs(inputs)
         self.forwardPss()
         values = []
