@@ -138,7 +138,7 @@ def prepareFeatures(df, store):
 
 def build_timelines(train, stats_cutoff): 
     dates = pd.date_range(train["Date"].min(), train["Date"].max())
-    n_stores = train["Store"].nunique()
+    n_stores = train["StoreID"].nunique()
     timelines = np.zeros((n_stores, len(dates), 6), dtype=np.float32)
     store_to_row = {}
 
@@ -151,7 +151,7 @@ def build_timelines(train, stats_cutoff):
     stdCust = subset["Customers"].std()
 
     row = 0
-    for store_id, one_store in train.groupby("Store"):
+    for store_id, one_store in train.groupby("StoreID"):
         store_to_row[store_id] = row
         one_store = one_store.set_index("Date").reindex(dates)
         observed = one_store["Sales"].notna()

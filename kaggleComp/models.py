@@ -10,14 +10,14 @@ CAT_COLS = ["Store", "DayOfWeek", "Month", "Year", "StoreType",
             "Assortment", "StateHoliday", "PromoInterval"]
 CONT_COLS = ["Promo", "SchoolHoliday", "CompetitionDistance",
              "CompetitionOpenMonths", "Promo2Active", "IsMonthStart", "IsMonthEnd"]
-
+'''
 inp = keras.Input(shape=(3,))
 x = layers.Dense(4, activation="relu")(inp)
 out = layers.Dense(1)(x)
 model = keras.Model(inputs=inp, outputs=out)
 model.summary()
 #Eso eran pruebas, ignorar ^^ 
-
+'''
 def tabular_branch(cat_sizes, n_cont): #n_cont debiera ser 8
     cat_inputs = []
     embedded = []
@@ -32,7 +32,7 @@ def tabular_branch(cat_sizes, n_cont): #n_cont debiera ser 8
         embedded.append(vec)
     cont_input = keras.Input(shape=(n_cont,), name="cont")
     tab_vector = layers.Concatenate()(embedded + [cont_input])
-    print(tab_vector.shape)
+    #print(tab_vector.shape)
     return cat_inputs, cont_input, tab_vector
 
 def fusion_head(temporal_vector, tab_vector, output_bias): 
@@ -67,7 +67,7 @@ def build_lstm(cat_sizes, n_cont, output_bias): #predicted .shape: ()
     cat_inputs, cont_input, tab_vector = tabular_branch(cat_sizes, n_cont)
     output = fusion_head(temporal_vec, tab_vector, output_bias) #shape 64+78tabs = 142
 
-    return keras.Model(inputs=[seq_input, cont_input] + cat_inputs, outputs=output, name="cnn")
+    return keras.Model(inputs=[seq_input, cont_input] + cat_inputs, outputs=output, name="lstm")
 
 
 def build_cnn_lstm(cat_sizes, n_cont, output_bias): 
@@ -93,9 +93,29 @@ def make_inputs(x_seq, x_cat, x_cont):
     return inputs
 
 
-def rmspe(y_true, y_pred): 
-    n = len(y_true)
-    sumres = 0
-    for i in range(n): 
-        sumres += ((y_true[i] - y_pred[i]) / y_true[i])**2
-    return np.sqrt( (1/n) * sumres ) #Probably there's a more efficient/"Pythonic" way to do it 
+def rmspe(y_true, y_pred):
+    y_true = np.asarray(y_true, dtype=float)    # works for Series or arrays
+    y_pred = np.asarray(y_pred, dtype=float)
+    return np.sqrt(np.mean(((y_true - y_pred) / y_true) ** 2))
+
+
+def build_cnn_lstm_parallel(cat_sizes, n_cont, output_bias):
+    seq_input = keras.Input(shape=(28, 6), name="seq")                     # None, 28, 6
+
+    # CNN branch: reads the raw window, finds local patterns
+    c = layers.Conv1D(32, kernel_size=7, padding="same", activation="relu")(seq_input)   # None, 28, 32
+    c = layers.Conv1D(32, kernel_size=3, padding="same", activation="relu")(c)           # None, 28, 32
+    c = layers.MaxPooling1D(pool_size=2)(c)                                              # None, 14, 32
+    cnn_vector = layers.Flatten()(c)                                                     # None, 448
+
+    # LSTM branch: ALSO reads the raw window (not the CNN output), day by day
+    l = layers.LSTM(64, return_sequences=True)(seq_input)                  # None, 28, 64
+    lstm_vector = layers.LSTM(64)(l)                                       # None, 64
+
+    # Join the two summaries of the history
+    temporal_vec = layers.Concatenate()([cnn_vector, lstm_vector])         # None, 512
+
+    cat_inputs, cont_input, tab_vector = tabular_branch(cat_sizes, n_cont)
+    output = fusion_head(temporal_vec, tab_vector, output_bias)            # head concat: 512 + 78 = 590
+    return keras.Model(inputs=[seq_input, cont_input] + cat_inputs,
+                       outputs=output, name="cnn_lstm_parallel")

@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import csv
 
 ##dataProcessing ----------------
-datasetPath =r"C:\Users\mauri\Coding\Python programs\Essex\Neural Networks CE889\labs\2 game\Assignment Code\ce889_dataCollection.csv" 
+datasetPath =r"C:\Users\mauri\Coding\Python programs\Essex\Neural Networks CE889\labs\2 game\Assignment Code\ce889_dataCollection_clean2.csv" 
 dataset = []
 with open(datasetPath,"r") as file:
     reader = csv.reader(file)
@@ -30,10 +30,12 @@ lambHidden = 0.8 # labmda
 lambOutput = 0.75
 biasHidden = 1
 biasOutput = 1
-eta = 0.05 #learning rate
-hiddenNeurons = 12
-maxEpochs = 50
-outputFreq = 1
+eta = 0.03 #learning rate
+hiddenNeurons = 16
+maxEpochs = 100
+outputFreq = 2
+patience = 15
+minDif = 0.00001
 
 ##newtork
 inputLayer = Layer(2)
@@ -44,34 +46,17 @@ for i in range(len(netTest.layers)-1):
     netTest.fullyConnect(netTest.layers[i], netTest.layers[i+1])
 
 ##Implementation
-netTest.train(trainSet, maxEpochs, "FOURTHOUTPUT.json",outputFreq)
-epochs = []
-sses = []
-for epochResults in netTest.trainingSSELog:
-    epochs.append(epochResults[0])
-    sses.append(epochResults[1])
-plt.plot(epochs, sses)
-plt.yscale('log')
+netTest.train(trainSet, maxEpochs, "TBD 16N 0.03Eta 0.1Alpha CLEANED2.json",outputFreq,validSet, patience=patience, minDif=minDif)
+epochs = [x[0] for x in netTest.trainingSSELog]
+trainSSE = [x[1] for x in netTest.trainingSSELog]
+validSSE = [x[1] for x in netTest.validationSSELog]
+
+plt.plot(epochs, trainSSE, label="Training SSE")
+plt.plot(epochs, validSSE, label="Validation SSE")
+
+plt.yscale("log")
 plt.xlabel("Epoch")
 plt.ylabel("SSE")
-plt.title("Training SSE")
+plt.title("Training vs Validation SSE")
+plt.legend()
 plt.show()
-
-
-#netTest.loadWeights("THIRDOUTPUT.json")
-
-def calcSSE(net, dataset): 
-    totalSSE = 0
-    for inputs, targets in dataset: 
-        prediction = net.predict(inputs)
-        for pred, targ in zip(prediction, targets): 
-            error = targ - pred
-            totalSSE += 0.5*(error**2)
-    return totalSSE
-trainSSE = calcSSE(netTest, trainSet)
-validSSE = calcSSE(netTest, validSet)
-
-print("Train SSE:", trainSSE)
-print("Validation SSE:", validSSE)
-
-#print(netTest.predict([-318.6815507577792,571.5982576709565]))

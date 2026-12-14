@@ -67,6 +67,7 @@ class Network:
         self.outputMaxs = []
         self.outputMins = []
         self.trainingSSELog = []
+        self.validationSSELog =[]
 
     def setInputs(self, inputs):
         for neuron, val in zip(self.inputLayer.neurons, inputs):
@@ -130,8 +131,8 @@ class Network:
             dataToSave["layers"].append(layerData)
         return dataToSave
     def saveWeights(self, f):
-        os.makedirs(targetDir, exist_ok=True)
         filepath = os.path.join(targetDir, f)
+        os.makedirs(os.path.dirname(filepath), exist_ok=True)
         dataToSave = self.getWeights()
         with open(filepath, "w") as f: 
             json.dump(dataToSave, f, indent = 4)
@@ -152,60 +153,96 @@ class Network:
                     neuron.connections["backward"][source] = weight
                     source.connections["forward"][neuron] = weight
         print("Weights loaded")
+        #HACER LUEOG, FUSIONAR SETWEIGHTS CON LOADWEIGHTS AAAAAAAAAAAAAAAAA
+    def setWeights(self, data): 
+        self.inputMins = data["inputMins"]
+        self.inputMaxs = data["inputMaxs"]
+        self.outputMins = data["outputMins"]
+        self.outputMaxs = data["outputMaxs"]
+        for layerData, layer in zip(data["layers"], self.layers[1:]):
+            for neuronData, neuron in zip(layerData, layer.neurons):
+                neuron.bias = neuronData["bias"]
+                for source, weight in zip(neuron.connections["backward"].keys(), neuronData["weights"]):
+                    neuron.connections["backward"][source] = weight
+                    source.connections["forward"][neuron ] = weight
 
-    def train(self, dataset, maxEpochs, filenameToWrite,epochFreqUpdate = 1000): 
+    
+    def train(self, dataset, maxEpochs, filenameToWrite, epochFreqUpdate=1000, validationDataset=None, patience=5, minDif=0.00001):
+        if validationDataset is None:
+            print("ValidationdatasetMISSING")
+            return
         self.getRanges(dataset)
-        originalSSE = 0
-        sse = 0
-        state = None 
-        #fordebugg
-        oldtotalSSE = 0
-        totalSSE = 0
 
         dataset = self.normalizeDataset(dataset)
-        for epoch in range(maxEpochs):    
-            oldtotalSSE = totalSSE
-            totalSSE= 0
+        validDataset = self.normalizeDataset(validationDataset)
+
+        bestSSE = float("inf")
+        bestWeights = None
+        sameEpochs = 0
+        self.bestEpoch = -1
+        self.epochsTrained = 0
+
+        self.trainingSSELog = []
+        self.validationSSELog = []
+
+        for epoch in range(maxEpochs):
+            totalSSE = 0
             rd.shuffle(dataset)
             for inputs, targets in dataset:
                 self.setInputs(inputs)
                 self.forwardPss()
-                outputDeltas =[]
-                hiddenDeltas=[]
+                outputDeltas = []
+                hiddenDeltas = []
                 sse = 0
-
-                #outperrors
+                # out errors
                 for output, target in zip(self.outputLayer.neurons, targets):
-                    error= target-output.activation_val
-                    
-                    sse += 0.5 *    (error**2)
+                    error = target - output.activation_val
+                    sse += 0.5 * (error ** 2)
                     outputDeltas.append(error)
-                #hidderrors
+                totalSSE += sse
+
+                # hidden errors
                 for hidden in self.hiddenLayer.neurons:
                     weightError = 0
                     for output, weight in hidden.connections["forward"].items():
-                        index = (self.outputLayer.neurons.index(output))
+                        index = self.outputLayer.neurons.index(output)
                         weightError += outputDeltas[index] * weight
-                    delta = hidden.lamb * hidden.activation_val * (1-hidden.activation_val) * weightError #############LINEARACTIV -> DERIV SIMPL
+                    delta = hidden.lamb * hidden.activation_val * (1-hidden.activation_val) * weightError
                     hiddenDeltas.append(delta)
-                #updateweights
+
+                # update weights
                 for output, delta in zip(self.outputLayer.neurons, outputDeltas):
                     output.update_weights(delta, self.eta, self.alpha)
+
                 for hidden, delta in zip(self.hiddenLayer.neurons, hiddenDeltas):
                     hidden.update_weights(delta, self.eta, self.alpha)
-                totalSSE+=sse
-            #print(f"Epoch {epoch} | TotalSSE:{totalSSE} | State {state}")
-            if epoch == 0: 
-                originalSSE = totalSSE
-                self.trainingSSELog.append([epoch, originalSSE])
-            if epoch % epochFreqUpdate == 0: 
-                state = "Learning" if (totalSSE< self.trainingSSELog[-1][1]) else "Dumber" if (totalSSE > self.trainingSSELog[-1][1]) else "Hmmmm"                 
-                self.trainingSSELog.append([epoch, totalSSE])
-                print(f"Epoch {epoch}  | TOtal SSE={totalSSE} | {state} by {totalSSE-self.trainingSSELog[-2][1]}")
-            if (maxEpochs - epoch) == 1: 
-                print(f"Tr. Results: SSE from {originalSSE} to {totalSSE}")
-                print("---------------")
-                self.saveWeights(filenameToWrite)
+
+            valSSE = self.calcSSE(validDataset)
+            self.trainingSSELog.append([epoch, totalSSE / len(dataset)])
+            self.validationSSELog.append([epoch, valSSE])
+            self.epochsTrained = epoch +1
+
+            if valSSE < bestSSE - minDif:
+                bestSSE = valSSE
+                bestWeights = self.getWeights()
+                sameEpochs = 0
+                state = "Learning"
+                self.bestEpoch = epoch
+            else:
+                sameEpochs += 1
+                state = "No improvement"
+
+            if epoch % epochFreqUpdate == 0:
+               print(f"Epoch {epoch} | Training SSE: {totalSSE / len(dataset):.6f} | Validation SSE: {valSSE:.6f} | {state} | Patience: {sameEpochs}/{patience}")
+
+            if sameEpochs >= patience:
+                print(f"Patience out, early stop at {epoch}")
+                break
+
+        self.setWeights(bestWeights)
+        print("Training end")
+        self.saveWeights(filenameToWrite)
+        return bestSSE
     
     def predict(self, inputs):
         inputs = [self.normalize(x, self.inputMins[i],self.inputMaxs[i] ) for i, x in enumerate(inputs) ]
@@ -215,3 +252,13 @@ class Network:
         for i, neuron in enumerate(self.outputLayer.neurons):
             values.append(self.antinormalize(neuron.activation_val,self.outputMins[i],self.outputMaxs[i] ))
         return values
+
+    def calcSSE(self, dataset): 
+        totalSSE = 0
+        for inputs, targets in dataset: 
+            self.setInputs(inputs)
+            self.forwardPss()
+            for output, target in zip(self.outputLayer.neurons, targets): 
+                error = target - output.activation_val
+                totalSSE += 0.5*(error**2)
+        return totalSSE / len(dataset)
