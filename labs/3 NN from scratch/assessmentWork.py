@@ -1,10 +1,16 @@
+'''
+Title: assessmentWork.py
+Function: implementation environment for usage of classes in neuron.py 
+Contains: Script used to generate weights, training graph
+'''
+
 from neuron import Neuron, Layer, Network
 import random as rd
 import matplotlib.pyplot as plt
 import csv
 
-##dataProcessing ----------------
-datasetPath =r"C:\Users\mauri\Coding\Python programs\Essex\Neural Networks CE889\labs\2 game\Assignment Code\ce889_dataCollection_clean2.csv" 
+##data loading ----------------
+datasetPath =r"C:\Users\mauri\Coding\Python programs\Essex\Neural Networks CE889\labs\2 game\Assignment Code\ce889_dataCollection_clean3.csv" 
 dataset = []
 with open(datasetPath,"r") as file:
     reader = csv.reader(file)
@@ -15,45 +21,48 @@ with open(datasetPath,"r") as file:
 print(f"Dataset loaded = {len(dataset)} rows")
 
 rd.seed(10) #repetitibilidad
-rd.shuffle(dataset)
-numRows = len(dataset)
-trainEnd = int(numRows *0.7)
-validEnd = int(numRows *0.85)
-trainSet = dataset[:trainEnd]
-validSet = dataset[trainEnd:validEnd]
-testSet  = dataset[validEnd:]
+rd.shuffle(dataset) #already done in train() method but doesn't make a difference shuffling again
+num_rows = len(dataset)
+trainEnd = int(num_rows *0.7)  #70% for training (index)
+validEnd = int(num_rows *0.85) #15% for validation (iindex)
+trainSet = dataset[:trainEnd] #subset creation
+validSet = dataset[trainEnd:validEnd] #subset creation
+testSet  = dataset[validEnd:] #subset creation
 
 
-##setup---------------------------
+##Setup---------------------------
 alpha = 0.1 # momentum
 lambHidden = 0.8 # labmda
-lambOutput = 0.75
+lambOutput = 0.75 #not really used since output is linear but this remained from other tests carried out
 biasHidden = 1
 biasOutput = 1
 eta = 0.03 #learning rate
-hiddenNeurons = 16
-maxEpochs = 100
-outputFreq = 2
-patience = 15
-minDif = 0.00001
+hidden_neurons = 16
+max_epochs = 100
+output_freq = 2 # During training, see epoch progress every X epochs printed
+patience = 15 # Max epochs without improvement -> break
+min_dif = 0.00001 #improvement threshold
 
-##newtork
-inputLayer = Layer(2)
-hiddenLayer = Layer(hiddenNeurons, activation_fn=Neuron.activation_f_sigmoid, lamb=lambHidden,bias= biasHidden)
-outputLayer = Layer(2, bias=biasOutput)
-netTest = Network(inputLayer, hiddenLayer, outputLayer, eta, alpha)
+##Network
+input_layer = Layer(2)
+hidden_layer = Layer(hidden_neurons, activation_fn=Neuron.activation_f_sigmoid, lamb=lambHidden,bias= biasHidden)
+output_layer = Layer(2, bias=biasOutput)
+netTest = Network(input_layer, hidden_layer, output_layer, eta, alpha)
 for i in range(len(netTest.layers)-1):
-    netTest.fullyConnect(netTest.layers[i], netTest.layers[i+1])
+    netTest.fully_connect(netTest.layers[i], netTest.layers[i+1])
 
 ##Implementation
-netTest.train(trainSet, maxEpochs, "TBD 16N 0.03Eta 0.1Alpha CLEANED2.json",outputFreq,validSet, patience=patience, minDif=minDif)
-epochs = [x[0] for x in netTest.trainingSSELog]
-trainSSE = [x[1] for x in netTest.trainingSSELog]
-validSSE = [x[1] for x in netTest.validationSSELog]
+netTest.train(trainSet, max_epochs, "another test 16N 0.03Eta 0.1Alpha CLEANED.json",output_freq,validSet, patience=patience, min_dif=min_dif)
+
+##Results
+epochs = [x[0] for x in netTest.training_SSE_Log]
+trainSSE = [x[1] for x in netTest.training_SSE_Log]
+validSSE = [x[1] for x in netTest.validation_SSE_Log]
+testSSE = netTest.calc_sse(netTest.normalize_dataset(testSet))
+print(f"Test SSE: {testSSE:.6f}")
 
 plt.plot(epochs, trainSSE, label="Training SSE")
 plt.plot(epochs, validSSE, label="Validation SSE")
-
 plt.yscale("log")
 plt.xlabel("Epoch")
 plt.ylabel("SSE")
