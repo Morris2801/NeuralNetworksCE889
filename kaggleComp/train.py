@@ -16,6 +16,7 @@ SEED = 42
 
 FOLDS = [(pd.Timestamp("2015-06-13"), pd.Timestamp("2015-07-31")),
          (pd.Timestamp("2015-04-26"), pd.Timestamp("2015-06-13"))]
+#just 2 folds because 1 we dont have that much data 2 ran out of time
 
 MODELS = {"cnn": build_cnn, "lstm": build_lstm,
           "cnn_lstm": build_cnn_lstm, "cnn_lstm_parallel": build_cnn_lstm_parallel}
@@ -30,24 +31,24 @@ def prep_fold(train, cutoff, val_end):
     va = build_arrays(val_rows, timelines, store_to_row, start_date, cutoff, training=False)
     sc = StandardScaler()
     tr[2][:, [2,3]] = sc.fit_transform(tr[2][:,[2,3]]) #Xn
+    #   TR[2] is x_cont, just rescaling continuous feats (compdist and compmonthsopen [Not actual names!!!!!])
     va[2][:,[2,3]] = sc.transform(va[2][:,[2,3]])
+    #    same but for the other subset
     return tr, va, train_rows, val_rows
 
 def baseline_rmspe(train_rows, val_rows): 
     llaves = ["StoreID", "DayOfWeek", "Promo"]
     medians = train_rows.groupby(llaves)["Sales"].median().reset_index(name="PredSales")
     val_pred = val_rows.merge(medians, on=llaves, how="left")
-    return rmspe(val_pred["Sales"], val_pred["PredSales"])
+    return rmspe(val_pred["Sales"], val_pred["PredSales"])#benchmark: predicting median sales for all stores
 
-def best_correction(y_true_log, pred_log):
-    """Try multiplying all predictions by a factor; return the factor with the lowest RMSPE."""
+def best_correction(y_true_log, pred_log): #Read that rmspe overpenalizes overpredictions vs underpredictions
     true = np.expm1(y_true_log)
     pred = np.expm1(pred_log)
-    factors = np.arange(0.95, 1.051, 0.005)               # 0.950, 0.955, ..., 1.050
+    factors = np.arange(0.95, 1.051, 0.005) # 0.950, 0.955, ..., 1.050
     scores = [rmspe(true, pred * f) for f in factors]
-    best = int(np.argmin(scores))
+    best = int(np.argmin(scores)) #choose the one that minimized rmspe
     return float(factors[best]), float(scores[best])
-
 
 def train_and_eval(build_fn, tr, va, cat_sizes):
     keras.utils.set_random_seed(SEED)
@@ -68,7 +69,7 @@ def train_and_eval(build_fn, tr, va, cat_sizes):
     pred_log = model.predict(make_inputs(Xs_va, Xc_va, Xn_va), batch_size=4096).ravel()
     result = {
         "rmspe": rmspe(np.expm1(y_va), np.expm1(pred_log)),
-        "best_epoch": int(np.argmin(history.history["val_loss"])) + 1,   # epochs count from 1
+        "best_epoch": int(np.argmin(history.history["val_loss"])) + 1, # epochs count from 1
         "minutes": round(minutes, 1),
     }
 
@@ -78,18 +79,15 @@ def train_and_eval(build_fn, tr, va, cat_sizes):
 
     return result, history, pred_log
 
-
-
-
 if __name__ == "__main__":
     store, train, test = load_data(r"C:\Users\mauri\Coding\Python programs\Essex\Neural Networks CE889\kaggleComp\data")
     train = prepareFeatures(train, store)
     test = prepareFeatures(test, store)
-    train, test, cat_sizes = encode_catsValues(train, test)    # once, before the folds
+    train, test, cat_sizes = encode_catsValues(train, test) # once, before the folds
 
     results = []
     for fold_num, (cutoff, val_end) in enumerate(FOLDS, start=1):
-        print(f"\n========== FOLD {fold_num}: cutoff {cutoff.date()} ==========")
+        print(f"\n==FOLD {fold_num}: cutoff {cutoff.date()} =") #Debuging
         tr, va, train_rows, val_rows = prep_fold(train, cutoff, val_end)
 
         results.append({"fold": fold_num, "model": "baseline",
@@ -100,9 +98,9 @@ if __name__ == "__main__":
             pd.DataFrame(history.history).to_csv(f"history_{name}_fold{fold_num}.csv", index=False)
             results.append({"fold": fold_num, "model": name, **result})
             print(result)
-            keras.backend.clear_session()    # free memory before the next model
+            keras.backend.clear_session() # free memory before the next model, had to look this one up with AI
 
-        pd.DataFrame(results).to_csv("cv_results.csv", index=False)   # save after every fold
+        pd.DataFrame(results).to_csv("cv_results.csv", index=False) # save after every fold
 
     table = pd.DataFrame(results)
     print(table)

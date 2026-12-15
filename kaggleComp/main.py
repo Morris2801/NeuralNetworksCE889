@@ -38,34 +38,32 @@ if __name__ == "__main__":
     cutoff = pd.Timestamp("2015-06-13")
     val_end = pd.Timestamp("2015-07-31")
 
-    timelines, store_to_row, startDate = build_timelines(train, cutoff)   # uses raw Store numbers
-    train, test, cat_sizes = encode_catsValues(train, test)             # creates StoreID
+    timelines, store_to_row, startDate = build_timelines(train, cutoff)  # uses raw Store numbers
+    train, test, cat_sizes = encode_catsValues(train, test) #uses StoreID
 
-    trading = (train["Open"] == 1) & (train["Sales"] > 0)                 # select rows AFTER encoding
+    trading = (train["Open"] == 1) & (train["Sales"] > 0) # select rows after encoding
     train_rows = train[trading & (train["Date"] <= cutoff)]
     val_rows = train[trading & (train["Date"] > cutoff) & (train["Date"] <= val_end)]
 
+    #splits on training and validation, weird notation but apparently its convention
     Xs_tr, Xc_tr, Xn_tr, y_tr = build_arrays(train_rows, timelines, store_to_row, startDate, cutoff, training=True)
     Xs_va, Xc_va, Xn_va, y_va = build_arrays(val_rows, timelines, store_to_row, startDate, cutoff, training=False)
 
+    # do it again becasue the other scaling was only for the folds
     sc = StandardScaler()
-
     SCALE_COLS = [2,3]
     Xn_tr[:, SCALE_COLS] = sc.fit_transform(Xn_tr[:,SCALE_COLS])
     Xn_va[:, SCALE_COLS] = sc.transform(Xn_va[:,SCALE_COLS])
 
     medians = (
         train_rows
-        .groupby(["StoreID", "DayOfWeek","Promo"])["Sales"] #without promo rmspe = 0.23
+        .groupby(["StoreID", "DayOfWeek","Promo"])["Sales"] #without promo, rmspe = 0.23
         .median()
         .reset_index(name="PredSales")
     )
     val_pred = val_rows.merge(medians, on=["StoreID","DayOfWeek","Promo"], how="left")
     rsmpe_score = rmspe(val_pred["Sales"], val_pred["PredSales"])
     print(rsmpe_score) #me dio 0.14126344035966987 as baseline if we just predicted median 
-
-
-
 
     #model = build_cnn(cat_sizes, n_cont=Xn_tr.shape[1], output_bias = float(y_tr.mean()))
     #model = build_lstm(cat_sizes, n_cont=Xn_tr.shape[1], output_bias = float(y_tr.mean()))

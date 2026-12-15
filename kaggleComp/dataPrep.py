@@ -1,22 +1,29 @@
+'''
+Title: dataPrep.py
+Function: data exploration and cleaning for Rossman Kaggle challenge 
+Contains: Script used to load data, prepares tables and arrays
+'''
+
 import pandas as pd
 import numpy as np
 import random
 import matplotlib.pyplot as plt
 
-WINDOW = 28
-HORIZON = 48
-MIN_OBSERVED = 0.5
+WINDOW = 28 #28 days into the past 
+HORIZON = 48 #48 days into the future, challenge definition
+MIN_OBSERVED = 0.5 #threshold that considers how "full" of info a date range should be to be considered as useful (Not empty)
+#Categorical columns
 CAT_COLS = ["Store", "DayOfWeek", "Month", "Year", "StoreType",
             "Assortment", "StateHoliday", "PromoInterval"]
+#Continuous number columns
 CONT_COLS = ["Promo", "SchoolHoliday", "CompetitionDistance",
              "CompetitionOpenMonths", "Promo2Active", "IsMonthStart", "IsMonthEnd"]
-
 
 #Loading
 def load_data(path): 
     store = pd.read_csv(f"{path}\\store.csv")
     for col in ["StoreType", "Assortment", "PromoInterval"]:
-        store[col] = store[col].str.strip() 
+        store[col] = store[col].str.strip() #for some reason, there's a value with "Oct    " with many spaces which broke things
     train = pd.read_csv(f"{path}\\train.csv", 
                         parse_dates=["Date"],
                         dtype={
@@ -50,7 +57,6 @@ def explore(store, train, test):
     print(store.describe().T)
     print(train.describe().T)
     print(test.describe().T)
-
 
     print(f"\n\n== Unique stores (store.csv): {store['Store'].nunique()}")
     print(f"== Unique stores (train / test): {train['Store'].nunique()} / {test['Store'].nunique()}")
@@ -105,7 +111,7 @@ def prepareFeatures(df, store):
     df = df.merge(store, on="Store", how = "left")
     #General empties
     df["Open"] = df["Open"].fillna(1).astype(int)
-    df["StateHoliday"] = df["StateHoliday"].map(state_holiday_map)
+    df["StateHoliday"] = df["StateHoliday"].map(state_holiday_map) #could have used one-hot encoding but i think it would have created unnecessary mostlyblank cols. 
     df["PromoInterval"] = df["PromoInterval"].fillna("None")
     #Calendar preparation for usage
     df["Year"] = df["Date"].dt.year
@@ -115,13 +121,13 @@ def prepareFeatures(df, store):
     df["IsMonthStart"] = df["Date"].dt.is_month_start.astype(int)
     df["IsMonthEnd"] = df["Date"].dt.is_month_end.astype(int)
     #Competition workarounds for usage (a bit subjective in parameters tbh)
-    df["CompetitionDistance"] = np.log1p(df["CompetitionDistance"].fillna(comp_distMAX))
+    df["CompetitionDistance"] = np.log1p(df["CompetitionDistance"].fillna(comp_distMAX)) #used logarithm to reduce effect of distance differences when negligible
     months_open = ((df["Year"] - df["CompetitionOpenSinceYear"]) * 12 + (df["Month"] - df["CompetitionOpenSinceMonth"]))
     df["CompetitionOpenMonths"] = (months_open.fillna(comp_cap).clip(lower=0, upper=comp_cap))
     #Promo2
     has_promo2 = df["Promo2"] == 1
     promo2_since = pd.Series(pd.NaT, index = df.index, dtype="datetime64[ns]") #nanoseconds
-    promo2_since[has_promo2] = pd.to_datetime(
+    promo2_since[has_promo2] = pd.to_datetime( #Only the ones with promo2 True will get the range calc
         df.loc[has_promo2, "Promo2SinceYear"].astype(int).astype(str) + "-" + df.loc[has_promo2, "Promo2SinceWeek"].astype(int).astype(str) + "-1",
         format="%G-%V-%u", # I did have to look this one up, it means ISO Year Y, Week W in Y.W, Day D in Y.W.D
     )
@@ -133,13 +139,16 @@ def prepareFeatures(df, store):
     df["Promo2Active"] = (has_promo2 & (df["Date"] >= promo2_since) &
                           pd.Series(in_promo_month, index=df.index)).astype(int)
     df = df.drop(columns=["CompetitionOpenSinceYear", "CompetitionOpenSinceMonth", "Promo2SinceYear", "Promo2SinceWeek"])
+    #^No longer used, processed ones will move forwards
        
-    return df
+    return df # basically daily data for each store, first major merge between sets
 
 def build_timelines(train, stats_cutoff): 
     dates = pd.date_range(train["Date"].min(), train["Date"].max())
     n_stores = train["StoreID"].nunique()
     timelines = np.zeros((n_stores, len(dates), 6), dtype=np.float32)
+    #initiates an empty matrix of tables (1 for each store) with their daily sales (len(dates)rows) and 6 columns, so an n_stores x len(dates) x 6 3dmatrix
+    #!!!!!!!!!! only 6 because im using sales, customers, open(1/0), promo(1/0), schoolhol(1/0), observed(1/0)
     store_to_row = {}
 
     subset = train[train["Date"] <= stats_cutoff]
@@ -151,10 +160,12 @@ def build_timelines(train, stats_cutoff):
     stdCust = subset["Customers"].std()
 
     row = 0
-    for store_id, one_store in train.groupby("StoreID"):
+    for store_id, one_store in train.groupby("StoreID"): #O(n^2) at least
         store_to_row[store_id] = row
-        one_store = one_store.set_index("Date").reindex(dates)
-        observed = one_store["Sales"].notna()
+        one_store = one_store.set_index("Date").reindex(dates) #reset counter for baseline
+        observed = one_store["Sales"].notna() #real data or filled in during prep (real 0 or fake)
+        #i used logs because with just a minmax SC(), small values would be squished by stores with high sales during holidays
+        #  and the log1p is because for dates with 0 sales, log(0) would crash but log(1+x) no
         #standarizing sales
         log_sales = np.log1p(one_store["Sales"])
         log_sales = (log_sales - avgSales) / stdSales
@@ -171,10 +182,10 @@ def build_timelines(train, stats_cutoff):
         timelines[row,:,4] = one_store["SchoolHoliday"].fillna(0).values
         #observed
         timelines[row,:,5] = observed.astype(float).fillna(0)
-        row +=1
-    return timelines, store_to_row, dates[0]
+        row +=1 #moves on to next day (or next store)
+    return timelines, store_to_row, dates[0] #this is one of the few functs that returns a numpyarray, not a DF
 
-def get_window(timelines, row, anchor_id, window=28): 
+def get_window(timelines, row, anchor_id, window=28): #basically just works as an get from an index
     start = anchor_id - window + 1 #index start at 0
     if start < 0: 
         return None
@@ -182,25 +193,27 @@ def get_window(timelines, row, anchor_id, window=28):
 
 
 def encode_catsValues(train, test): 
-    train["StoreID"] = train["Store"]
+    train["StoreID"] = train["Store"] #base everything on StoreID
     test["StoreID"] = test["Store"]
     cat_sizes = {}
     for col in CAT_COLS: 
-        values = sorted(pd.concat([train[col], test[col]]).unique())
-        mapping = {v: i for i, v in enumerate(values)}
-        train[col] = train[col].map(mapping)
-        test[col] = test[col].map(mapping)
+        values = sorted(pd.concat([train[col], test[col]]).unique()) #gets uniques across both subsets to make things comparable "apples with apples"
+        mapping = {v: i for i, v in enumerate(values)} #assigns numerical mapping to unique values found
+        train[col] = train[col].map(mapping) #replaces categorical value with new index
+        test[col] = test[col].map(mapping) #same
         cat_sizes[col] = len(values)
-    return train, test, cat_sizes
+    return train, test, cat_sizes #cat_sizes is dictionary with size of each category: Store:1115, dayOfWeek:7, ... 
+    #didn't use one-hot encoding because for each new value/str, a new column would be created with mostly 0s and my PC would've exploded but that's a "neater" implemttion
 
+# !!!! MOst important function, arguably (to me at least, condenses everything)
 def build_arrays(rows, timelines, store_to_row, start_date, cutoff, training, seed=0): 
     rnge = np.random.default_rng(seed) ##error, didn't let me use name "range"??? time waste = 10 minutes, deleted "a"
     n = len(rows)
-
-    x_seq = np.zeros((n, WINDOW, 6), dtype=np.float32)
-    x_cat = np.zeros((n,len(CAT_COLS)), dtype=np.int32)
-    x_cont = np.zeros((n,len(CONT_COLS) +1), dtype=np.float32)
-    y = np.zeros(n,dtype=np.float32)
+    #preparation of arrays to merge, just empty for now
+    x_seq = np.zeros((n, WINDOW, 6), dtype=np.float32)  #sequential inputs (date range)
+    x_cat = np.zeros((n,len(CAT_COLS)), dtype=np.int32) #categorical inputs (Store, daofweek, month, year, storetype, assortment, stateholiday, promointerval)
+    x_cont = np.zeros((n,len(CONT_COLS) +1), dtype=np.float32) #continuous nums, promo, schoolhol, compdist, compMOnths, promo2active, monthstart, monthend, gap
+    y = np.zeros(n,dtype=np.float32) #
 
     store_rows = rows["StoreID"].map(store_to_row).to_numpy()
     target_id = (rows["Date"] - start_date).dt.days.to_numpy()
@@ -214,20 +227,21 @@ def build_arrays(rows, timelines, store_to_row, start_date, cutoff, training, se
         if training: 
             gap = rnge.integers(1, HORIZON+1) 
         else: 
-            gap = target_id[i] - cutoff_id
-        anchor_id = target_id[i] - gap
+            gap = target_id[i] - cutoff_id #counts back from last known day of training data (cutoff)
+        anchor_id = target_id[i] - gap  #random gap to force the model to predict ahead
+        #         (say from day 50 to 65 nod ata, so model would have to predict 15 days as gap)
         window = get_window(timelines, store_rows[i], anchor_id)
         if window is None: 
             continue #ejemplo, inicio de dataset
         if training and window[:,5].mean() < MIN_OBSERVED: 
             continue # Mayormente días vacíos
-        x_seq[keep] = window
-        x_cat[keep] = cats[i]
-        x_cont[keep, :-1] = conts[i]
+        x_seq[keep] = window #will be Xs
+        x_cat[keep] = cats[i] #will be Xc
+        x_cont[keep, :-1] = conts[i] #will be Xn
         x_cont[keep, -1] = gap / HORIZON #Eescala
         y[keep] = np.log1p(sales[i])
         keep+=1 #como si fuera index i 
-    return x_seq[:keep], x_cat[:keep], x_cont[:keep], y[:keep]
+    return x_seq[:keep], x_cat[:keep], x_cont[:keep], y[:keep] #Generates 1 training sample row
 
 
 def plot_promo_by_weekday(train):
