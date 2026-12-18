@@ -1,0 +1,25 @@
+In each folder, all files used / modified during the resolution of the project are attached, 
+including iterations of cleaning rounds for the MLP as well as the hyperparameter experiments
+carried out. Apologies if things you did not need are there cluttering things. 
+
+The presentation slides might still not be the final version, but code functionality will most likely not change. 
+There are some functions for plotting which appear unused, and maybe they were but I ran out of time 
+when doing that in-depth analysis of the promotions so might use them for the presentation. 
+
+Also, apologies for the coding conventions that I might have skipped (I'm used to camelCase) and tried
+to type in under_score notation but sometimes I could not go back (like with the weights which were
+already stored in a json under the camelCase version). Comments were added post-coding, not during. 
+
+Some file headers might still be missing, especially for the deep learning part but those will also be added
+like with the MLP section. 
+
+neuronFinal is to be taken as a deliverable, while neuron.py was kind of like my sandbox (as well
+as assignmentWork.py mimicking neuronHolder except for training) but in the end all versions 
+are caught up to the same state. 
+
+Also, if interested in version control and project progress, here's my GitHub repository:
+https://github.com/Morris2801/NeuralNetworksCE889
+It's still missing a proper README and credits due to the game code, but it'll be there soon. 
+
+The deep learning code used Keras to create a hybrid with cnn+lstm (long-short term memory) recurrent NN. 
+The hardest part was processing data. 

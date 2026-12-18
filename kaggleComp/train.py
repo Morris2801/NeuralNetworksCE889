@@ -1,3 +1,8 @@
+'''
+Title: train.py
+Function: crossvalidation, training, and comparing results when choosing the correction factor to minimize rmspe
+'''
+
 import time
 import numpy as np
 import pandas as pd

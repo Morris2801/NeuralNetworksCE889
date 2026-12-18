@@ -1,3 +1,9 @@
+'''
+Title: main.py
+Function: condense functions developed in the other files for testing 
+Contains: Script used to load data, prepares tables and arrays
+'''
+
 import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler

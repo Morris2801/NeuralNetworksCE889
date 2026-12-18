@@ -1,3 +1,9 @@
+'''
+Title: models.py
+Function: finishes creating data groupings and creates using keras, neural network models 
+CONTAINS the evaluating function RMSPE 
+'''
+
 import numpy as np
 from tensorflow import keras
 from tensorflow.keras import layers

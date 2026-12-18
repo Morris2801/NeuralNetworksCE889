@@ -1,3 +1,8 @@
+'''
+Title: submit.py
+Function: actual generator for csv that got submitted to Kaggle
+'''
+
 import numpy as np
 import pandas as pd
 from tensorflow import keras
@@ -12,8 +17,8 @@ DATA_PATH = r"C:\Users\mauri\Coding\Python programs\Essex\Neural Networks CE889\
 def settings_from_cv(model_name, path="cv_results.csv"): #Gets training setup and which correction factor to use 
     cv = pd.read_csv(path)
     rows = cv[cv["model"] == model_name]
-    epochs = int(round(rows["best_epoch"].mean())) # average best epoch in folds
-    factor = float(rows["factor"].mean()) # average correction factor over the folds
+    epochs = int(round(rows["best_epoch"].mean())) #Average best epoch in folds
+    factor = float(rows["factor"].mean()) #average correction factor over the folds
     return epochs, factor
 
 if __name__ == "__main__":
@@ -32,14 +37,12 @@ if __name__ == "__main__":
     cutoff = train["Date"].max()
     timelines, store_to_row, start_date = build_timelines(train, cutoff)
 
-    trading = (train["Open"] == 1) & (train["Sales"] > 0) #another way of saying active
-    Xs_tr, Xc_tr, Xn_tr, y_tr = build_arrays(train[trading], timelines, store_to_row,
-                                             start_date, cutoff, training=True)
+    trading = (train["Open"] == 1) & (train["Sales"] > 0) #another way of saying active with sales
+    Xs_tr, Xc_tr, Xn_tr, y_tr = build_arrays(train[trading], timelines, store_to_row,  start_date, cutoff, training=True)
 
     # Only predict days when the store is open; closed days get 0 at the end.
     open_test = test[test["Open"] == 1]
-    Xs_te, Xc_te, Xn_te, _ = build_arrays(open_test, timelines, store_to_row,
-                                          start_date, cutoff, training=False)
+    Xs_te, Xc_te, Xn_te, _ = build_arrays(open_test, timelines, store_to_row, start_date, cutoff, training=False)
     # training=False never drops rows, so the arrays are in the same order as open_test
 
     # Scaler fitted on the training arrays only, then applied to test like in main.py
@@ -50,8 +53,7 @@ if __name__ == "__main__":
     # Fianl model trained on everything
     keras.utils.set_random_seed(SEED)
     model = MODELS[FINAL_MODEL](cat_sizes, n_cont=Xn_tr.shape[1], output_bias=float(y_tr.mean()))
-    model.compile(optimizer=keras.optimizers.Adam(learning_rate=LEARNING_RATE, clipnorm=1.0),
-                  loss="mse")
+    model.compile(optimizer=keras.optimizers.Adam(learning_rate=LEARNING_RATE, clipnorm=1.0), loss="mse")
     # No validation data is left, so no early stopping: train for the epoch count CV found.
     model.fit(make_inputs(Xs_tr, Xc_tr, Xn_tr), y_tr, epochs=epochs, batch_size=BATCH_SIZE)
     model.save("final_model.keras")
