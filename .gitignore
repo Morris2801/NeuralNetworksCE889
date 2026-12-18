@@ -2,3 +2,6 @@
 .cpyt
 __pycache__
 venv*.zip
+*.csv
+*.csv
+*.zip
